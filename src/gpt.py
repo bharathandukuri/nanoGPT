@@ -93,12 +93,30 @@ class Linear:
         self.inputs = None
         self.include_bias = include_bias
 
+        self.grad_weights = np.zeros(self.weights.shape)
+
     def forward(self, inputs):
         self.inputs = inputs
         if self.include_bias:
             return inputs @ self.weights + self.bias
         else:
             return inputs @ self.weights
+
+    def backward(self, grad_output):
+        X = self.inputs
+        G = grad_output
+
+        X = X.reshape(-1, X.shape[-1])
+        G = G.reshape(-1, G.shape[-1])
+
+        self.grad_weights = X.T @ G
+
+        if self.include_bias:
+            self.grad_bias = np.sum(G, axis=0, keepdims=True)
+
+        grad_inputs = grad_output @ self.weights.T
+
+        return grad_inputs
 
 
 class MultiHeadAttention:
