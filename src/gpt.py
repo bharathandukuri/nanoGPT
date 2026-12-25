@@ -287,3 +287,46 @@ class GPT:
 
         out = self.final_layernorm.forward(out_d)
         return self.final_linear.forward(out)
+
+
+class AdamW:
+    def __init__(
+        self,
+        learning_rate=0.001,
+        beta1=0.9,
+        beta2=0.999,
+        epsilon=1e-8,
+        weight_decay=0.01,
+    ):
+        self.learning_rate = learning_rate
+        self.beta1 = beta1
+        self.beta2 = beta2
+        self.epsilon = epsilon
+        self.weight_decay = weight_decay
+
+        self.t = 0
+
+        self.m = {}
+        self.v = {}
+
+    def step(self, parameters):
+        self.t += 1
+
+        for param, grad in parameters:
+            key = id(param)
+
+            if key not in self.m:
+                self.m[key] = np.zeros_like(param)
+                self.v[key] = np.zeros_like(param)
+
+            self.m[key] = self.beta1 * self.m[key] + (1 - self.beta1) * grad
+
+            self.v[key] = self.beta2 * self.v[key] + (1 - self.beta2) * np.square(grad)
+
+            m_corrected = self.m[key] / (1 - self.beta1**self.t)
+            v_corrected = self.v[key] / (1 - self.beta2**self.t)
+
+            param -= self.learning_rate * (
+                m_corrected / (np.sqrt(v_corrected) + self.epsilon)
+                + self.weight_decay * param
+            )
