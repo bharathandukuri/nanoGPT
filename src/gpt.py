@@ -235,6 +235,10 @@ class ReLU:
         self.inputs = inputs
         return np.maximum(0, inputs)
 
+    def backward(self, grad_output):
+        grad_inputs = grad_output * (self.inputs > 0)
+        return grad_inputs
+
 
 class FeedForwardNetwork:
     def __init__(self, input_units, hidden_units, output_units):
