@@ -252,6 +252,13 @@ class FeedForwardNetwork:
         x = self.linear2.forward(x)
         return x
 
+    def backward(self, grad_output):
+        grad = self.linear2.backward(grad_output)
+        grad = self.activation.backward(grad)
+        grad = self.linear1.backward(grad)
+
+        return grad
+
 
 class TransformerBlock:
     def __init__(self, d_model, n_heads, ln_pos="post", res_weight_init_scale=1):
