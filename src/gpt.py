@@ -53,12 +53,7 @@ class Softmax:
 
     def backward(self, grad_output):
         grad_inputs = self.softmax_out * (
-            grad_output -
-            np.sum(
-                grad_output * self.softmax_out,
-                axis=-1,
-                keepdims=True
-            )
+            grad_output - np.sum(grad_output * self.softmax_out, axis=-1, keepdims=True)
         )
 
         return grad_inputs
@@ -94,6 +89,21 @@ class CrossEntropyLossWithSoftmax:
         self.V = V
 
         return -np.sum(log_softmax) / (B * T)
+
+    def backward(self):
+        N = self.B * self.T
+
+        max_logits = np.max(self.logits_flat, axis=1, keepdims=True)
+
+        exp_values = np.exp(self.logits_flat - max_logits)
+
+        probs = exp_values / np.sum(exp_values, axis=1, keepdims=True)
+
+        probs[np.arange(N), self.labels_flat] -= 1
+
+        grad_logits = probs / N
+
+        return grad_logits.reshape(self.B, self.T, self.V)
 
 
 class Linear:
