@@ -227,6 +227,50 @@ class MultiHeadAttention:
 
         return final_vector
 
+    def backward(self, grad_output):
+        B, T, _ = grad_output.shape
+
+        # 1. Final projection
+        grad = self.final_projection.backward(grad_output)
+
+        # 2. Undo head combination
+        grad = grad.reshape(B, T, self.n_heads, self.head_dim)
+        grad = grad.transpose(0, 2, 1, 3)
+
+        # 3. Attention weights @ Values
+        grad_attention = grad @ self.values_matrix.transpose(0, 1, 3, 2)
+
+        grad_values = self.attention_weights.transpose(0, 1, 3, 2) @ grad
+
+        # 4. Softmax backward
+        grad_scores = self.softmax.backward(grad_attention)
+
+        # 5. Scaled attention scores
+        grad_scores /= np.sqrt(self.head_dim)
+
+        grad_queries = grad_scores @ self.keys_matrix
+
+        grad_keys = grad_scores.transpose(0, 1, 3, 2) @ self.queries_matrix
+
+        # 6. Undo head splitting and transposing
+        grad_queries = grad_queries.transpose(0, 2, 1, 3)
+        grad_keys = grad_keys.transpose(0, 2, 1, 3)
+        grad_values = grad_values.transpose(0, 2, 1, 3)
+
+        grad_queries = grad_queries.reshape(B, T, self.dim_out)
+        grad_keys = grad_keys.reshape(B, T, self.dim_out)
+        grad_values = grad_values.reshape(B, T, self.dim_out)
+
+        # 7. Q, K, V Linear backward
+        grad_q_input = self.query_linear.backward(grad_queries)
+        grad_k_input = self.key_linear.backward(grad_keys)
+        grad_v_input = self.value_linear.backward(grad_values)
+
+        # 8. Combine input gradients
+        grad_inputs = grad_q_input + grad_k_input + grad_v_input
+
+        return grad_inputs
+
 
 class LayerNormalization:
     def __init__(self, input_dim):
