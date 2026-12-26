@@ -2,3 +2,12 @@
 .notes
 
 /**/__pycache__
+
+# Generated datasets, checkpoints, and training logs
+*.bin
+data/processed/
+models/checkpoints/
+logs/
+*.npz
+*.jsonl
+

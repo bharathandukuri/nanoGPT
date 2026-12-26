@@ -3,7 +3,7 @@ import numpy as np
 
 class EmbeddingLayer:
     def __init__(self, vocab_size, embedding_dim):
-        self.embeddings = np.random.randn(vocab_size, embedding_dim) * 0.2
+        self.embeddings = np.random.randn(vocab_size, embedding_dim) * 0.02
         self.inputs = None
 
         self.grad_embeddings = np.zeros_like(self.embeddings)
@@ -365,6 +365,9 @@ class TransformerBlock:
         self.ffn = FeedForwardNetwork(d_model, 4 * d_model, d_model)
         self.layernorm2 = LayerNormalization(d_model)
 
+        self.multi_head_attention.final_projection.weights *= res_weight_init_scale
+        self.ffn.linear2.weights *= res_weight_init_scale
+
     def forward(self, inputs, mask_attention=None, padding_mask=None):
         if self.ln_pos == "post":
             out = inputs + self.multi_head_attention.forward(
@@ -454,6 +457,35 @@ class GPT:
 
         self.embedding_layer.backward(grad)
 
+    def parameters(self):
+        params = [
+            (self.embedding_layer.embeddings, self.embedding_layer.grad_embeddings),
+            (self.final_layernorm.gain, self.final_layernorm.grad_gain),
+            (self.final_layernorm.bias, self.final_layernorm.grad_bias),
+            (self.final_linear.weights, self.final_linear.grad_weights),
+            (self.final_linear.bias, self.final_linear.grad_bias),
+        ]
+
+        for block in self.decoder_blocks:
+            for linear in (
+                block.multi_head_attention.query_linear,
+                block.multi_head_attention.key_linear,
+                block.multi_head_attention.value_linear,
+                block.multi_head_attention.final_projection,
+            ):
+                params.append((linear.weights, linear.grad_weights))
+
+            for ln in (block.layernorm1, block.layernorm2):
+                params.append((ln.gain, ln.grad_gain))
+                params.append((ln.bias, ln.grad_bias))
+
+            for linear in (block.ffn.linear1, block.ffn.linear2):
+                params.append((linear.weights, linear.grad_weights))
+                if linear.include_bias:
+                    params.append((linear.bias, linear.grad_bias))
+
+        return params
+
 
 class AdamW:
     def __init__(
@@ -496,3 +528,20 @@ class AdamW:
                 m_corrected / (np.sqrt(v_corrected) + self.epsilon)
                 + self.weight_decay * param
             )
+
+    def state_dict(self, parameters):
+        return {
+            "t": self.t,
+            "m": [self.m.get(id(p), np.zeros_like(p)).copy() for p, _ in parameters],
+            "v": [self.v.get(id(p), np.zeros_like(p)).copy() for p, _ in parameters],
+        }
+
+    def load_state_dict(self, state, parameters):
+        self.t = int(state["t"])
+        self.m = {}
+        self.v = {}
+
+        for i, (param, _) in enumerate(parameters):
+            key = id(param)
+            self.m[key] = state["m"][i].copy()
+            self.v[key] = state["v"][i].copy()

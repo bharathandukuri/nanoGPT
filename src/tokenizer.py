@@ -1,5 +1,6 @@
 """A GPT-2-style byte-pair encoding (BPE) tokenizer trained from scratch."""
 
+import argparse
 import gc
 import json
 import os
@@ -8,9 +9,25 @@ import numpy as np
 
 from collections import defaultdict
 from multiprocessing import Process, Queue
+from pathlib import Path
 from typing import BinaryIO
 
 from tqdm import tqdm
+
+from paths import (
+    DATA_PROCESSED_DIR,
+    TOKENIZERS_DIR,
+    choose_from_list,
+    ensure_project_dirs,
+    list_raw_files,
+    list_tokenizers,
+    prompt_int,
+    prompt_str,
+    prompt_yes_no,
+    rel_path,
+    resolve_raw_file,
+    resolve_tokenizer_dir,
+)
 
 
 # GPT-2 pre-tokenization pattern. The `regex` package is required because
@@ -555,75 +572,99 @@ def _read_special_tokens() -> list[str]:
     return [token.strip() for token in value.split(",") if token.strip()]
 
 
+def _export_to_dir(tokenizer: Tokenizer, name: str) -> None:
+    """Export a tokenizer cleanly into models/tokenizers/<name>/."""
+    out_dir = TOKENIZERS_DIR / name
+    tokenizer.export_to_files(
+        vocab_path=str(out_dir / "vocab.json"),
+        merges_path=str(out_dir / "merges.json"),
+        user_friendly=True,
+    )
+
+
 def run_menu() -> None:
     """Run the interactive tokenizer menu until the user chooses Exit."""
+    ensure_project_dirs()
     tokenizer: Tokenizer | None = None
+    loaded_label = "No tokenizer loaded"
 
     while True:
-        print("\n" + "=" * 42)
-        print("          BYTE-LEVEL BPE TOKENIZER")
-        print("=" * 42)
+        print("\n" + "=" * 46)
+        print("           BYTE-LEVEL BPE TOKENIZER")
+        print("=" * 46)
         print("1. Train a new tokenizer")
-        print("2. Load a tokenizer from files")
+        print("2. Load a saved tokenizer")
         print("3. Encode text")
         print("4. Decode token IDs")
-        print("5. Encode a large text file")
+        print("5. Encode a large text file (.bin)")
         print("6. Export current tokenizer")
-        print("0. Exit")
-        print("-" * 42)
-        print("Status:", "Tokenizer loaded" if tokenizer else "No tokenizer loaded")
+        print("0. Back / Exit")
+        print("-" * 46)
+        print("Status:", loaded_label)
 
         choice = input("Choose an option: ").strip()
 
         try:
             if choice == "1":
-                input_path = input("Training text file path: ").strip()
-                if not os.path.isfile(input_path):
-                    print("File not found:", input_path)
+                raw_files = list_raw_files()
+                selected = choose_from_list(
+                    "Select training corpus (data/raw):",
+                    raw_files,
+                    custom_label="Training text file path",
+                )
+                if selected is None:
+                    continue
+                if not selected.is_file():
+                    print("File not found:", selected)
                     continue
 
-                vocab_size = _read_int("Vocabulary size [10000]: ", 10_000)
-                num_processes = _read_int("Number of processes [1]: ", 1)
+                default_name = f"{selected.stem}_tok"
+                vocab_size = prompt_int("Vocabulary size", default=4096, min_value=257)
+                default_procs = min(4, os.cpu_count() or 1)
+                num_processes = prompt_int(
+                    "Number of processes", default=default_procs, min_value=1
+                )
                 special_tokens = _read_special_tokens()
 
-                print("\nTraining tokenizer...")
+                print(f"\nTraining tokenizer on {rel_path(selected)}...")
                 tokenizer = Tokenizer.train(
-                    input_path=input_path,
+                    input_path=str(selected),
                     vocab_size=vocab_size,
                     special_tokens=special_tokens,
                     num_processes=num_processes,
                     verbose=True,
                 )
+                loaded_label = f"Trained ({len(tokenizer.vocab)} tokens)"
                 print("Tokenizer training completed.")
 
-                export_now = input("Export tokenizer now? [Y/n]: ").strip().lower()
-                if export_now in ("", "y", "yes"):
-                    vocab_path = input(
-                        "Vocabulary output path [./models/tokenizers/vocab.json]: "
-                    ).strip() or "./models/tokenizers/vocab.json"
-                    merges_path = input(
-                        "Merges output path [./models/tokenizers/merges.json]: "
-                    ).strip() or "./models/tokenizers/merges.json"
-                    tokenizer.export_to_files(
-                        vocab_path=vocab_path,
-                        merges_path=merges_path,
-                        user_friendly=True,
-                    )
+                if prompt_yes_no("Export tokenizer now?", default=True):
+                    name = prompt_str("Tokenizer folder name", default=default_name)
+                    _export_to_dir(tokenizer, name)
+                    loaded_label = f"{name} ({len(tokenizer.vocab)} tokens)"
 
             elif choice == "2":
-                vocab_path = input("Vocabulary JSON path: ").strip()
-                merges_path = input("Merges JSON path: ").strip()
-                if not os.path.isfile(vocab_path) or not os.path.isfile(merges_path):
-                    print("Could not find the vocabulary or merges file.")
+                tokenizers = list_tokenizers()
+                selected = choose_from_list(
+                    "Select saved tokenizer (models/tokenizers):",
+                    tokenizers,
+                    custom_label="Tokenizer directory path",
+                )
+                if selected is None:
+                    continue
+                vocab_path = selected / "vocab.json"
+                merges_path = selected / "merges.json"
+                if not vocab_path.is_file() or not merges_path.is_file():
+                    print("Directory must contain vocab.json and merges.json.")
                     continue
 
                 special_tokens = _read_special_tokens()
                 tokenizer = Tokenizer.from_files(
-                    vocab_path=vocab_path,
-                    merges_path=merges_path,
+                    vocab_path=str(vocab_path),
+                    merges_path=str(merges_path),
                     special_tokens=special_tokens,
                     verbose=True,
                 )
+                loaded_label = f"{selected.name} ({len(tokenizer.vocab)} tokens)"
                 print("Tokenizer loaded successfully.")
 
             elif choice == "3":
@@ -633,8 +674,7 @@ def run_menu() -> None:
 
                 text = input("Text to encode: ")
                 token_ids = tokenizer.encode(text)
-                print("\nToken IDs:")
-                print(token_ids)
+                print("\nToken IDs:", token_ids)
                 print("Number of tokens:", len(token_ids))
 
             elif choice == "4":
@@ -660,38 +700,40 @@ def run_menu() -> None:
                     print("Train or load a tokenizer first.")
                     continue
 
-                input_path = input("Input text file path: ").strip()
-                if not os.path.isfile(input_path):
-                    print("File not found:", input_path)
+                selected = choose_from_list(
+                    "Select text file to encode:",
+                    list_raw_files(),
+                    custom_label="Input text file path",
+                )
+                if selected is None:
                     continue
-                output_path = input("Output token file path: ").strip()
-                if not output_path:
-                    print("Output path cannot be empty.")
+                if not selected.is_file():
+                    print("File not found:", selected)
                     continue
 
-                tokenizer.encode_large_file(input_path, output_path)
-                print("Encoded token IDs written to:", output_path)
-                print("Note: the output is a binary uint16 file.")
+                default_out = DATA_PROCESSED_DIR / f"{selected.stem}.bin"
+                output_path = Path(
+                    prompt_str("Output .bin path", default=str(default_out))
+                )
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+
+                tokenizer.encode_large_file(str(selected), str(output_path))
+                print("Encoded uint16 tokens written to:", rel_path(output_path))
 
             elif choice == "6":
                 if tokenizer is None:
                     print("Train or load a tokenizer first.")
                     continue
 
-                vocab_path = input("Vocabulary output path: ").strip()
-                merges_path = input("Merges output path: ").strip()
-                if not vocab_path or not merges_path:
-                    print("Both output paths are required.")
+                name = prompt_str("Tokenizer folder name (under models/tokenizers)")
+                if not name:
+                    print("Name cannot be empty.")
                     continue
-
-                tokenizer.export_to_files(
-                    vocab_path=vocab_path,
-                    merges_path=merges_path,
-                    user_friendly=True,
-                )
+                _export_to_dir(tokenizer, name)
+                loaded_label = f"{name} ({len(tokenizer.vocab)} tokens)"
 
             elif choice == "0":
-                print("Exiting tokenizer. Goodbye!")
+                print("Exiting tokenizer.")
                 break
 
             else:
@@ -703,5 +745,54 @@ def run_menu() -> None:
             print("\nOperation cancelled. Returning to the menu...")
 
 
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Byte-level BPE tokenizer CLI & interactive studio."
+    )
+    subparsers = parser.add_subparsers(dest="command")
+
+    train_p = subparsers.add_parser("train", help="Train and export a BPE tokenizer")
+    train_p.add_argument(
+        "--input", required=True, help="Raw file name in data/raw or full path"
+    )
+    train_p.add_argument(
+        "--name", required=True, help="Output folder name under models/tokenizers"
+    )
+    train_p.add_argument("--vocab-size", type=int, default=4096)
+    train_p.add_argument("--processes", type=int, default=min(4, os.cpu_count() or 1))
+    train_p.add_argument(
+        "--special-tokens", nargs="+", default=["<|endoftext|>"]
+    )
+
+    enc_p = subparsers.add_parser("encode", help="Encode text with a saved tokenizer")
+    enc_p.add_argument("--tokenizer", required=True, help="Tokenizer name or folder")
+    enc_p.add_argument("--text", required=True)
+
+    args = parser.parse_args()
+    if args.command is None:
+        run_menu()
+        return
+
+    ensure_project_dirs()
+    if args.command == "train":
+        input_path = resolve_raw_file(args.input)
+        tok = Tokenizer.train(
+            input_path=str(input_path),
+            vocab_size=args.vocab_size,
+            special_tokens=args.special_tokens,
+            num_processes=args.processes,
+            verbose=True,
+        )
+        _export_to_dir(tok, args.name)
+    elif args.command == "encode":
+        vocab_path, merges_path = resolve_tokenizer_dir(args.tokenizer)
+        tok = Tokenizer.from_files(
+            vocab_path=str(vocab_path),
+            merges_path=str(merges_path),
+            special_tokens=["<|endoftext|>"],
+        )
+        print(tok.encode(args.text))
+
+
 if __name__ == "__main__":
-    run_menu()
+    main()
