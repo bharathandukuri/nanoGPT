@@ -300,6 +300,28 @@ class LayerNormalization:
 
         return self.out
 
+    def backward(self, grad_output):
+
+        # 1. Normalize inputs
+        x_hat = self.mu / self.std
+
+        # 2. Gradient w.r.t. gain
+        self.grad_gain = np.sum(grad_output * x_hat, axis=(0, 1), keepdims=True)
+
+        # 3. Gradient w.r.t. bias
+        self.grad_bias = np.sum(grad_output, axis=(0, 1), keepdims=True)
+
+        # 4. Gradient w.r.t. input
+        grad = grad_output * self.gain
+
+        grad_inputs = (1 / self.std) * (
+            grad
+            - np.mean(grad, axis=-1, keepdims=True)
+            - x_hat * np.mean(grad * x_hat, axis=-1, keepdims=True)
+        )
+
+        return grad_inputs
+
 
 class ReLU:
     def __init__(self):
