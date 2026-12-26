@@ -24,3 +24,31 @@ This project wouldn't have been possible without the incredible educational cont
 ---
 
 **Learning by building. Understanding by implementing.**
+
+## Usage
+
+Run all commands from the project root.
+
+```bash
+pip install -r requirements.txt
+
+# 1. Train the tokenizer on the complete Shakespeare corpus
+python src/tokenizer.py train --input shakespeare_all.txt --name shakespeare_10k --vocab-size 10000
+
+# 2. Tokenize into train.bin / val.bin
+python src/prepare_data.py --input shakespeare_all.txt --tokenizer shakespeare_10k --name shakespeare_all
+
+# 3. Train (Ctrl+C saves a checkpoint)
+python src/train.py --data-dir shakespeare_all --run-name full
+
+# Resume an interrupted run
+python src/train.py --run-name full --resume latest.npz
+
+# 4. Generate text
+python src/generate.py --run full --prompt "ROMEO:"
+
+# Tests
+python tests/test_fixes.py
+```
+
+Or run `python src/main.py` for the interactive menu.

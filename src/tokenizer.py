@@ -275,9 +275,12 @@ def train_bpe_tokenizer(
                 pair_counts[pair] -= old_pre_token_frequency
 
                 if pair != max_pair:
-                    pair_to_pre_token[pair].discard(old_pre_token)
-                    if not pair_to_pre_token[pair]:
-                        del pair_to_pre_token[pair]
+                    # A pair can repeat within a token, so it may already be gone.
+                    holders = pair_to_pre_token.get(pair)
+                    if holders is not None:
+                        holders.discard(old_pre_token)
+                        if not holders:
+                            del pair_to_pre_token[pair]
 
             # Replace every non-overlapping occurrence of max_pair.
             index = 0

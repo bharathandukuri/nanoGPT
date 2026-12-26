@@ -1,9 +1,12 @@
 import numpy as np
 
+# float32 is about twice as fast as float64. The gradient check switches to float64.
+DTYPE = np.float32
+
 
 class EmbeddingLayer:
     def __init__(self, vocab_size, embedding_dim):
-        self.embeddings = np.random.randn(vocab_size, embedding_dim) * 0.02
+        self.embeddings = (np.random.randn(vocab_size, embedding_dim) * 0.02).astype(DTYPE)
         self.inputs = None
 
         self.grad_embeddings = np.zeros_like(self.embeddings)
@@ -39,7 +42,7 @@ class PositionalEncodings:
 
         positional_encodings = pe_sin + pe_cos
 
-        return inputs + positional_encodings[np.newaxis, ...]
+        return inputs + positional_encodings[np.newaxis, ...].astype(inputs.dtype)
 
     def backward(self, grad_output):
         grad_inputs = grad_output
@@ -116,14 +119,14 @@ class CrossEntropyLossWithSoftmax:
 
 class Linear:
     def __init__(self, input_units, output_units, include_bias=True):
-        self.weights = np.random.randn(input_units, output_units) * 0.02
+        self.weights = (np.random.randn(input_units, output_units) * 0.02).astype(DTYPE)
         if include_bias:
-            self.bias = np.zeros((1, output_units))
-            self.grad_bias = np.zeros(self.bias.shape)
+            self.bias = np.zeros((1, output_units), dtype=DTYPE)
+            self.grad_bias = np.zeros_like(self.bias)
         self.inputs = None
         self.include_bias = include_bias
 
-        self.grad_weights = np.zeros(self.weights.shape)
+        self.grad_weights = np.zeros_like(self.weights)
 
     def forward(self, inputs):
         self.inputs = inputs
@@ -275,8 +278,8 @@ class MultiHeadAttention:
 class LayerNormalization:
     def __init__(self, input_dim):
         self.input_dim = input_dim
-        self.gain = np.ones((1, input_dim))
-        self.bias = np.zeros((1, input_dim))
+        self.gain = np.ones((1, input_dim), dtype=DTYPE)
+        self.bias = np.zeros((1, input_dim), dtype=DTYPE)
 
         self.mean = None
         self.mu = None
@@ -284,8 +287,8 @@ class LayerNormalization:
         self.std = None
         self.out = None
 
-        self.grad_gain = np.zeros(self.gain.shape)
-        self.grad_bias = np.zeros(self.bias.shape)
+        self.grad_gain = np.zeros_like(self.gain)
+        self.grad_bias = np.zeros_like(self.bias)
 
     def forward(self, inputs):
         epsilon = 1e-5
@@ -524,9 +527,12 @@ class AdamW:
             m_corrected = self.m[key] / (1 - self.beta1**self.t)
             v_corrected = self.v[key] / (1 - self.beta2**self.t)
 
+            # No weight decay on biases and LayerNorm gains (shape (1, D)).
+            decay = self.weight_decay if param.shape[0] > 1 else 0.0
+
             param -= self.learning_rate * (
                 m_corrected / (np.sqrt(v_corrected) + self.epsilon)
-                + self.weight_decay * param
+                + decay * param
             )
 
     def state_dict(self, parameters):

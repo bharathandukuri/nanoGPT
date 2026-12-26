@@ -23,7 +23,7 @@ from tokenizer import Tokenizer
 
 def causal_mask(T: int) -> np.ndarray:
     """Create a (1, 1, T, T) upper-triangular -inf causal attention mask."""
-    mask = np.triu(np.full((T, T), -np.inf), k=1)
+    mask = np.triu(np.full((T, T), -np.inf, dtype=np.float32), k=1)
     return mask[np.newaxis, np.newaxis, :, :]
 
 
@@ -47,7 +47,7 @@ def generate_text(
         inp = np.array([ctx], dtype=np.int64)
         mask = causal_mask(inp.shape[1])
 
-        logits = model.forward(inp, mask_attention=mask)[0, -1, :]
+        logits = model.forward(inp, mask_attention=mask)[0, -1, :].astype(np.float64)
 
         if temperature <= 0:
             next_id = int(np.argmax(logits))

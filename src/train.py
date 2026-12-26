@@ -137,6 +137,10 @@ def _load_resume_config(args) -> None:
         return
     resume_path = Path(args.resume)
     if not resume_path.is_file():
+        if not args.run_name:
+            raise SystemExit(
+                f"'{args.resume}' is not a file. Add --run-name <run>, or pass the full checkpoint path."
+            )
         resume_path = CHECKPOINTS_DIR / args.run_name / args.resume
     cfg_path = resume_path.parent / "run_config.json"
     if not cfg_path.is_file():
@@ -219,6 +223,23 @@ def _resolve_tokenizer_paths(args, meta: dict) -> tuple[Path, Path]:
     )
 
 
+def _run_exists(run_name: str) -> bool:
+    run_dir = CHECKPOINTS_DIR / run_name
+    return (run_dir / "latest.npz").is_file() or (run_dir / "best.npz").is_file()
+
+
+def _format_duration(seconds: float) -> str:
+    """Format seconds into a compact human-readable duration (e.g. 1h 23m or 4m 12s)."""
+    total_seconds = max(0, int(round(seconds)))
+    hours, rem = divmod(total_seconds, 3600)
+    minutes, secs = divmod(rem, 60)
+    if hours > 0:
+        return f"{hours}h {minutes:02d}m"
+    if minutes > 0:
+        return f"{minutes}m {secs:02d}s"
+    return f"{secs}s"
+
+
 def train(args) -> None:
     """Run or resume GPT training."""
     ensure_project_dirs()
@@ -239,6 +260,10 @@ def train(args) -> None:
 
     run_ckpt_dir = CHECKPOINTS_DIR / args.run_name
     run_log_dir = LOGS_DIR / args.run_name
+    if not args.resume and _run_exists(args.run_name):
+        raise SystemExit(
+            f"Run '{args.run_name}' already has checkpoints. Resume it or choose another --run-name."
+        )
     run_ckpt_dir.mkdir(parents=True, exist_ok=True)
     run_log_dir.mkdir(parents=True, exist_ok=True)
 
@@ -299,6 +324,7 @@ def train(args) -> None:
     log_path = run_log_dir / "metrics.jsonl"
     tokens_per_step = args.batch_size * args.grad_accum * args.context_length
     current_step = start_step
+    avg_step_time: float | None = None
 
     try:
         for step in range(start_step, args.max_steps):
@@ -329,18 +355,24 @@ def train(args) -> None:
 
             tokens_seen += tokens_per_step
             dt = time.perf_counter() - t0
+            avg_step_time = (
+                dt if avg_step_time is None else (0.9 * avg_step_time + 0.1 * dt)
+            )
             tok_per_sec = tokens_per_step / max(dt, 1e-6)
+            eta_seconds = (args.max_steps - (step + 1)) * avg_step_time
             current_step = step + 1
 
             # 3. Console log
             if step % args.log_interval == 0:
                 print(
-                    f"step {step:5d} | loss {step_loss:.4f} | lr {lr:.2e} | "
-                    f"gnorm {grad_norm:.3f} | {tok_per_sec:.0f} tok/s"
+                    f"step {step:5d}/{args.max_steps} | loss {step_loss:.4f} | "
+                    f"lr {lr:.2e} | gnorm {grad_norm:.3f} | "
+                    f"{tok_per_sec:.0f} tok/s | eta {_format_duration(eta_seconds)}"
                 )
 
             # 4. Periodic eval + sample + checkpoint
-            if step > 0 and step % args.eval_interval == 0:
+            is_last = step == args.max_steps - 1
+            if is_last or (step > 0 and step % args.eval_interval == 0):
                 val_loss = estimate_loss(
                     model,
                     val_data,
@@ -463,6 +495,9 @@ def run_interactive() -> None:
                 continue
 
             run_name = prompt_str("Run name", default=f"{data_dir.name}_run")
+            if _run_exists(run_name):
+                print(f"Run '{run_name}' already exists. Resume it or pick another name.")
+                continue
             blocks = prompt_int("Transformer blocks", default=4, min_value=1)
             d_model = prompt_int("Embedding dim (d_model)", default=256, min_value=8)
             n_heads = prompt_int("Attention heads", default=4, min_value=1)
