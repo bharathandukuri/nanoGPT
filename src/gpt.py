@@ -51,6 +51,18 @@ class Softmax:
         self.softmax_out = softmax_out
         return softmax_out
 
+    def backward(self, grad_output):
+        grad_inputs = self.softmax_out * (
+            grad_output -
+            np.sum(
+                grad_output * self.softmax_out,
+                axis=-1,
+                keepdims=True
+            )
+        )
+
+        return grad_inputs
+
 
 class CrossEntropyLossWithSoftmax:
     def __init__(self):
