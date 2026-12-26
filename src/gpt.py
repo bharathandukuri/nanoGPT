@@ -382,6 +382,33 @@ class TransformerBlock:
 
         return out
 
+    def backward(self, grad_output):
+        if self.ln_pos == "post":
+
+            grad = self.layernorm2.backward(grad_output)
+
+            grad_ffn = self.ffn.backward(grad)
+            grad = grad + grad_ffn
+
+            grad = self.layernorm1.backward(grad)
+
+            grad_attention = self.multi_head_attention.backward(grad)
+            grad = grad + grad_attention
+
+            return grad
+
+        elif self.ln_pos == "pre":
+
+            grad_ffn = self.ffn.backward(grad_output)
+            grad_norm2 = self.layernorm2.backward(grad_ffn)
+            grad = grad_output + grad_norm2
+
+            grad_attention = self.multi_head_attention.backward(grad)
+            grad_norm1 = self.layernorm1.backward(grad_attention)
+            grad = grad + grad_norm1
+
+            return grad
+
 
 class GPT:
     def __init__(self, vocab_size, blocks, d_model, n_heads, ln_position="pre"):
