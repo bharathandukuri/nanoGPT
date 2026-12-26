@@ -6,12 +6,16 @@ class EmbeddingLayer:
         self.embeddings = np.random.randn(vocab_size, embedding_dim) * 0.2
         self.inputs = None
 
-        # Gradients
-        self.grad_embeddings = np.zeros(self.embeddings.shape)
+        self.grad_embeddings = np.zeros_like(self.embeddings)
 
     def forward(self, inputs):
         self.inputs = inputs
         return self.embeddings[inputs]
+
+    def backward(self, grad_output):
+        self.grad_embeddings.fill(0)
+
+        np.add.at(self.grad_embeddings, self.inputs, grad_output)
 
 
 class PositionalEncodings:
@@ -36,6 +40,10 @@ class PositionalEncodings:
         positional_encodings = pe_sin + pe_cos
 
         return inputs + positional_encodings[np.newaxis, ...]
+
+    def backward(self, grad_output):
+        grad_inputs = grad_output
+        return grad_inputs
 
 
 class Softmax:
