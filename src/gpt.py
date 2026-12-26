@@ -440,6 +440,20 @@ class GPT:
         out = self.final_layernorm.forward(out_d)
         return self.final_linear.forward(out)
 
+    def backward(self):
+        grad = self.loss_function.backward()
+
+        grad = self.final_linear.backward(grad)
+
+        grad = self.final_layernorm.backward(grad)
+
+        for decoder in reversed(self.decoder_blocks):
+            grad = decoder.backward(grad)
+
+        grad = self.positional_encodings_decoder.backward(grad)
+
+        self.embedding_layer.backward(grad)
+
 
 class AdamW:
     def __init__(
