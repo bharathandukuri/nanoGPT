@@ -306,10 +306,10 @@ class LayerNormalization:
         x_hat = self.mu / self.std
 
         # 2. Gradient w.r.t. gain
-        self.grad_gain = np.sum(grad_output * x_hat, axis=(0, 1), keepdims=True)
+        self.grad_gain = np.sum(grad_output * x_hat, axis=(0, 1)).reshape(1, -1)
 
         # 3. Gradient w.r.t. bias
-        self.grad_bias = np.sum(grad_output, axis=(0, 1), keepdims=True)
+        self.grad_bias = np.sum(grad_output, axis=(0, 1)).reshape(1, -1)
 
         # 4. Gradient w.r.t. input
         grad = grad_output * self.gain
