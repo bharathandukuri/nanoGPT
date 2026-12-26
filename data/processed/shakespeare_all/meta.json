@@ -1,0 +1,9 @@
+{
+  "vocab_size": 10000,
+  "train_tokens": 1067460,
+  "val_tokens": 118181,
+  "dtype": "uint16",
+  "source_file": "data/raw/shakespeare_all.txt",
+  "vocab_path": "models/tokenizers/shakespeare_all_tok/vocab.json",
+  "merges_path": "models/tokenizers/shakespeare_all_tok/merges.json"
+}

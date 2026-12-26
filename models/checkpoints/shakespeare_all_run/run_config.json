@@ -1,0 +1,19 @@
+{
+  "run_name": "shakespeare_all_run",
+  "data_dir": "data/processed/shakespeare_all",
+  "vocab_path": "models/tokenizers/shakespeare_all_tok/vocab.json",
+  "merges_path": "models/tokenizers/shakespeare_all_tok/merges.json",
+  "vocab_size": 10000,
+  "blocks": 6,
+  "d_model": 256,
+  "n_heads": 4,
+  "context_length": 64,
+  "batch_size": 8,
+  "grad_accum": 4,
+  "max_steps": 5000,
+  "warmup_steps": 200,
+  "lr": 0.0003,
+  "min_lr": 3e-05,
+  "weight_decay": 0.01,
+  "grad_clip": 1.0
+}
