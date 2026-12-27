@@ -3,6 +3,11 @@
 
 /**/__pycache__
 
+# Large raw datasets (downloaded locally)
+data/raw/tinystories*.txt
+data/raw/dialog.parquet
+data/raw/chat*.txt
+
 # Generated datasets, checkpoints, and training logs
 *.bin
 data/processed/
@@ -10,4 +15,5 @@ models/checkpoints/
 logs/
 *.npz
 *.jsonl
+
 

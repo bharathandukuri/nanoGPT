@@ -314,6 +314,13 @@ def train(args) -> None:
             f"(best_val={best_val_loss:.4f})"
         )
 
+    elif args.init_from:
+        # Start from another run's weights, with a fresh optimizer and step count.
+        weights = np.load(args.init_from)
+        for i, (param, _) in enumerate(model.parameters()):
+            param[:] = weights[f"w_{i}"]
+        print(f"Loaded starting weights from {args.init_from}")
+
     n_params = sum(p.size for p, _ in model.parameters())
     print(
         f"Run '{args.run_name}' | params: {n_params / 1e6:.2f}M | "
@@ -464,6 +471,7 @@ def _build_args_namespace(**overrides) -> SimpleNamespace:
         "eval_interval": 100,
         "eval_iters": 10,
         "resume": None,
+        "init_from": None,
         "prompt": "First Citizen:\n",
     }
     defaults.update(overrides)
@@ -614,6 +622,11 @@ def main() -> None:
         "--resume",
         default=None,
         help="Checkpoint path or filename inside run checkpoint dir (e.g. latest.npz)",
+    )
+    parser.add_argument(
+        "--init-from",
+        default=None,
+        help="Checkpoint to take starting weights from (same model size and tokenizer)",
     )
     parser.add_argument("--prompt", default="First Citizen:\n")
     args = parser.parse_args()

@@ -1,0 +1,19 @@
+{
+  "run_name": "chat_v2",
+  "data_dir": "data/processed/chat_mix",
+  "vocab_path": "models/tokenizers/tiny_8k/vocab.json",
+  "merges_path": "models/tokenizers/tiny_8k/merges.json",
+  "vocab_size": 8192,
+  "blocks": 6,
+  "d_model": 384,
+  "n_heads": 6,
+  "context_length": 128,
+  "batch_size": 8,
+  "grad_accum": 4,
+  "max_steps": 600,
+  "warmup_steps": 50,
+  "lr": 0.0001,
+  "min_lr": 3e-05,
+  "weight_decay": 0.01,
+  "grad_clip": 1.0
+}
