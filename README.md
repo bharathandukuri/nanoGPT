@@ -11,7 +11,6 @@ This project wouldn't have been possible without the incredible educational cont
 ### YouTube
 
 - [Green Code](https://www.youtube.com/@Green-Code) — Motivation and inspiration.
-- [Umar Jamil](https://www.youtube.com/@umarjamilai) — Deep explanations of neural networks and Transformer architectures.
 - [Andrej Karpathy](https://www.youtube.com/@AndrejKarpathy) — Neural networks and language models from first principles.
 - [Sebastian Raschka](https://www.youtube.com/@SebastianRaschka) — Practical insights into LLM architectures and implementation.
 
