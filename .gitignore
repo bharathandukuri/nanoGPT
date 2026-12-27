@@ -3,11 +3,14 @@
 
 /**/__pycache__
 
-# Generated datasets, checkpoints, and training logs
-*.bin
-data/processed/
+# Data, tokenizers, checkpoints, and logs (weights/tokenizers are on GitHub Releases)
+data/
+models/tokenizers/
 models/checkpoints/
 logs/
+*.bin
 *.npz
 *.jsonl
+
+
 
